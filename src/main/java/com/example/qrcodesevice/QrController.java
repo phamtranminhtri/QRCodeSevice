@@ -1,5 +1,10 @@
 package com.example.qrcodesevice;
 
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.WriterException;
+import com.google.zxing.client.j2se.MatrixToImageWriter;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +18,7 @@ import java.util.Set;
 @RestController
 public class QrController {
 //    private final int width = 250, height = 250;
-    private final Set<String> IMAGE_TYPES = Set.of("png", "jpeg", "gif");
+    private static final Set<String> IMAGE_TYPES = Set.of("png", "jpeg", "gif");
 
     @GetMapping("/api/health")
     public ResponseEntity<Integer> ping() {
@@ -21,7 +26,18 @@ public class QrController {
     }
 
     @GetMapping("/api/qrcode")
-    public ResponseEntity<?> retrieveQr(@RequestParam int size, @RequestParam String type) {
+    public ResponseEntity<?> retrieveQr(
+            @RequestParam String contents,
+            @RequestParam int size,
+            @RequestParam String type
+    ) {
+       if (contents == null || contents.isEmpty()) {
+           return ResponseEntity
+                   .badRequest()
+                   .contentType(MediaType.APPLICATION_JSON)
+                   .body(Map.of("error", "Contents cannot be null or blank"));
+       }
+
         if (size < 150 || size > 350) {
             return ResponseEntity
                     .badRequest()
@@ -36,11 +52,13 @@ public class QrController {
                     .body(Map.of("error", "Only png, jpeg and gif image types are supported"));
         }
 
-        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = image.createGraphics();
+//        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+//        Graphics2D g = image.createGraphics();
+//
+//        g.setColor(Color.WHITE);
+//        g.fillRect(0, 0, size, size);
 
-        g.setColor(Color.WHITE);
-        g.fillRect(0, 0, size, size);
+        BufferedImage image = createQr(contents, size);
 
         MediaType imageType = switch (type) {
             case "png" -> MediaType.IMAGE_PNG;
@@ -53,5 +71,15 @@ public class QrController {
                 .ok()
                 .contentType(imageType)
                 .body(image);
+    }
+
+    private static BufferedImage createQr(String data, int size) {
+        QRCodeWriter writer = new QRCodeWriter();
+        try {
+            BitMatrix bitMatrix = writer.encode(data, BarcodeFormat.QR_CODE, size, size);
+            return MatrixToImageWriter.toBufferedImage(bitMatrix);
+        } catch (WriterException e) {
+            throw new RuntimeException(e);
+        }
     }
 }
